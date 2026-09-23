@@ -666,7 +666,9 @@ async def javascript_tool(tabId: int, text: str, action: str = "javascript_exec"
 
 @mcp.tool()
 async def file_upload(tabId: int, ref: str, paths: list[str]) -> dict[str, Any]:
-    """Attach workspace files to the file ``<input>`` at ``ref`` on tab ``tabId`` —
+    """Attach workspace files at ``ref`` on tab ``tabId`` — the file ``<input>``, or
+    (usual on real sites, whose input is hidden) the button that opens the upload
+    dialog: it is clicked and the picker answered, no native dialog shown —
     e.g. a document for a tender. Paths are under the workspace only, 10 MB in
     total. Approved in chat.
     """

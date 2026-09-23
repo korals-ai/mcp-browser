@@ -2283,8 +2283,25 @@ class PlaywrightDriver:
         return _type_note(str(value), observed)
 
     async def upload_files(self, ref: str, paths: list[str]) -> None:
-        loc = self._ref_locator(self._active(), ref)
-        await loc.set_input_files(paths, timeout=_ACTION_TIMEOUT_MS)
+        tab = self._active()
+        loc = self._ref_locator(tab, ref)
+        if await loc.evaluate(_IS_FILE_INPUT_JS):
+            await loc.set_input_files(paths, timeout=_ACTION_TIMEOUT_MS)
+            return
+        # Most sites hide the <input type=file> (no ref in the tree) behind a
+        # button that opens the picker. Click that button and answer the
+        # picker it opens; a control that opens none is refused by name.
+        try:
+            async with tab.page.expect_file_chooser(timeout=_ACTION_TIMEOUT_MS) as chooser:
+                await loc.click(timeout=_ACTION_TIMEOUT_MS)
+        except Exception as exc:
+            if type(exc).__name__ != "TimeoutError":  # playwright is imported lazily
+                raise
+            raise ValueError(
+                f"{ref} is not a file input and clicking it opened no file picker — "
+                "pass the button or field that opens the upload dialog."
+            ) from exc
+        await (await chooser.value).set_files(paths, timeout=_ACTION_TIMEOUT_MS)
 
     async def download(self, ref: str, dest_path: str) -> dict[str, Any]:
         if self._attach == "extension":
@@ -2932,6 +2949,10 @@ class PlaywrightDriver:
 # Post-type read-back for _type_note, evaluated ON the element the action
 # targeted (so the two cannot disagree about the target): the field's live
 # value plus the two attributes that mark an autocomplete widget.
+_IS_FILE_INPUT_JS = """
+(el) => el instanceof HTMLInputElement && el.type === "file"
+"""
+
 _TYPE_READBACK_JS = """
 (el) => {
   const out = { tag: el.tagName.toLowerCase() };
